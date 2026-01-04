@@ -1,0 +1,2 @@
+position fen 1r1q2kr/ppb2p1p/3p1p1Q/P2PN3/1p2P3/2P5/6PP/R4RK1 b - - 0 21
+go depth 6
