@@ -1,0 +1,20 @@
+windows buildissa powerShellissä lichess bridgen käynnistys:
+
+Aktivoi ympäristö:
+.\venv_native\Scripts\Activate.ps1
+
+Käynnistä botti
+python lichess-bot.py
+
+
+Buildaus täytyy tehdä build folderin juuressa komennolla:
+cmake --build . --config Release
+
+
+
+
+-----------------------------------------
+Läppärillä
+
+bridge aukeaa
+python lichess-bot.py

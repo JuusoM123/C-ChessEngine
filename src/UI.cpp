@@ -12,7 +12,7 @@
 #include <vector>
 #include <filesystem>
 
-UI::UI(Board& b, const std::string& exeDir) : board(b), book((std::filesystem::path(exeDir) / ".." / ".." / "grandmaster_games.txt").string()), tt(64) {} // 64MB TT
+UI::UI(Board& b, const std::string& exeDir) : board(b), book((std::filesystem::path(exeDir) / ".." / "grandmaster_games.txt").string()), tt(64) {} // 64MB TT
 
 
 void UI::run() {
@@ -38,7 +38,7 @@ void UI::run() {
         if (input == "uci") {
             uciMode = true;
             std::cout << "id name ChessEngine (" << __DATE__ << " " << __TIME__ << ")" << std::endl;
-            std::cout << "id author Juuso Mäkinen" << std::endl;
+            std::cout << "id author Juuso Makinen" << std::endl;
             std::cout << "option name Threads type spin default " << uciThreads << " min 1 max 128" << std::endl;
             std::cout << "uciok" << std::endl;
             continue;
