@@ -1498,3 +1498,62 @@ void Board::unMakeMove(Move move)
 }
 
 
+void Board::makeNullMove()
+{
+    // 1. Create a GameState to save current metadata (just like in makeMove)
+    GameState state = {};
+    state.history = zobristHash;
+    state.castleBK = castleBK;
+    state.castleBQ = castleBQ;
+    state.castleWK = castleWK;
+    state.castleWQ = castleWQ;
+    state.enPassantSquare = enPassantSquare;
+    state.capturedPiece = -1; // No piece is captured in a null move
+
+    historyStack.push_back(state);
+
+    // 2. Update Zobrist Hash
+    // Remove current en passant square from hash if it exists
+    if (enPassantSquare != -1) {
+        zobristHash ^= enPassantKeys[enPassantSquare];
+    }
+
+    // Flip the side to move in the hash
+    zobristHash ^= sideKey;
+
+    // 3. Update Board State
+    enPassantSquare = -1; // Clear en passant
+    changeTurn();         // Switch sides
+
+    // 4. Update history path
+    history.push_back(zobristHash);
+}
+
+void Board::unMakeNullMove()
+{
+    // 1. Flip the turn back
+    changeTurn();
+
+    // 2. Retrieve the state from before the null move
+    GameState state = historyStack.back();
+    historyStack.pop_back();
+    history.pop_back();
+
+    // 3. Restore the metadata
+    enPassantSquare = state.enPassantSquare;
+    castleWK = state.castleWK;
+    castleWQ = state.castleWQ;
+    castleBK = state.castleBK;
+    castleBQ = state.castleBQ;
+    zobristHash = state.history;
+}
+
+bool Board::hasNonPawnMaterial(int color) {
+    if (color == WHITE) {
+        return bitboards.whiteKnights || bitboards.whiteBishops || 
+               bitboards.whiteRooks   || bitboards.whiteQueens;
+    } else {
+        return bitboards.blackKnights || bitboards.blackBishops || 
+               bitboards.blackRooks   || bitboards.blackQueens;
+    }
+}

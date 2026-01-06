@@ -14,6 +14,8 @@ public:
     static const int MAX_DEPTH = 64;
     Move killerMoves[MAX_DEPTH][2];
     void clearKillers();
+    //static void initLMRTable();
+    //static int lmrTable[Search::MAX_DEPTH][Search::MAX_DEPTH];
 private:
     TranspositionTable& tt;
     unsigned long long localNodes;
@@ -27,7 +29,7 @@ private:
     int alphaBeta(Board &board, int alpha, int beta, int depth, int ply);
     int quiescence(Board &board, int alpha, int beta, int ply);
     void sortMoves(Board &board, Board::MoveList &moves, int ply, Move ttMove = 0);
-    int scoreMove(Board &board, Move move, int ply);
+    int scoreMove(Board &board, Move move, int ply, Move ttMove = 0);
 };
 
 #endif

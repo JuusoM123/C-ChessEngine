@@ -51,6 +51,10 @@ public:
     void parseFEN(std::string fen);
     void reset();
 
+    void makeNullMove();
+    void unMakeNullMove();
+    bool hasNonPawnMaterial(int color);
+
     // Zobrist Hashing
     bb getHash() const { return zobristHash; }
     bool isRepetition() const;

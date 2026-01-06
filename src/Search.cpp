@@ -3,6 +3,7 @@
 #include <iostream>
 #include <algorithm>
 #include <array>
+#include <cmath>
 
 #ifndef ENABLE_ROOT_CHECK_EXTENSION
 #define ENABLE_ROOT_CHECK_EXTENSION 1
@@ -13,11 +14,12 @@
 #endif
 
 #ifndef ENABLE_QUIET_CHECKS_QSEARCH
-#define ENABLE_QUIET_CHECKS_QSEARCH 1
+#define ENABLE_QUIET_CHECKS_QSEARCH 0
 #endif
 
 static constexpr int INF = 1000000000;
 static constexpr int MATE_THRESHOLD = 900000000;
+//int Search::lmrTable[Search::MAX_DEPTH][Search::MAX_DEPTH];
 
 static inline int toTTScore(int score, int ply)
 {
@@ -67,8 +69,10 @@ static int repetitionScore(Board &board)
     return 0;
 }
 
-void Search::sortMoves(Board &board, Board::MoveList &moves, int ply, Move ttMove )
+void Search::sortMoves(Board &board, Board::MoveList &moves, int ply, Move ttMove)
 {
+    // We can still use a full sort here for QSearch/Root, 
+    // but we use the updated scoreMove that prioritizes ttMove.
     struct ScoredMove {
         Move move;
         int score;
@@ -77,7 +81,7 @@ void Search::sortMoves(Board &board, Board::MoveList &moves, int ply, Move ttMov
     std::array<ScoredMove, 256> scored;
     for (int i = 0; i < moves.count; i++) {
         scored[i].move = moves.moves[i];
-        scored[i].score = (moves.moves[i] == ttMove) ? 2000000000 : scoreMove(board, moves.moves[i], ply);
+        scored[i].score = scoreMove(board, moves.moves[i], ply, ttMove);
     }
 
     std::sort(scored.begin(), scored.begin() + moves.count,
@@ -87,9 +91,47 @@ void Search::sortMoves(Board &board, Board::MoveList &moves, int ply, Move ttMov
         moves.moves[i] = scored[i].move;
     }
 }
-
+/*
 int Search::scoreMove(Board &board, Move move, int ply)
 {
+    int score = 0;
+    int flag = board.getFlag(move);
+
+    static constexpr int pieceValue[12] = {
+        100, 300, 300, 500, 900, 10000,
+        100, 300, 300, 500, 900, 10000
+    };
+    
+    if (flag == CAPTURE || flag == EN_PASSANT || flag == PROMOTION_CAPTURE) {
+        int target = board.getTarget(move);
+        int source = board.getSource(move);
+
+        int victimVal = 100;
+        if (flag != EN_PASSANT) {
+            int victimPiece = board.Mailbox[target];
+            victimVal = (victimPiece >= 0) ? pieceValue[victimPiece] : 0;
+        }
+
+        int attackerPiece = board.Mailbox[source];
+        int attackerVal = (attackerPiece >= 0) ? pieceValue[attackerPiece] : 0;
+
+        // MVV-LVA: prioritize high-value victims, prefer low-value attackers
+        score = victimVal * 100 - attackerVal;
+    }
+
+    if (move == killerMoves[ply][0]) score += 900;
+    if (move == killerMoves[ply][1]) score += 800;
+
+    if (flag == PROMOTION || flag == PROMOTION_CAPTURE) {
+        score += 20000;
+    }
+    
+    return score;
+}
+    */
+int Search::scoreMove(Board &board, Move move, int ply, Move ttMove)
+{
+    if (move == ttMove) return 2000000000; // Absolute priority
     int score = 0;
     int flag = board.getFlag(move);
 
@@ -294,6 +336,19 @@ int Search::alphaBeta(Board &board, int alpha, int beta, int depth, int ply)
     }
 #endif
 
+    if (!inCheck && depth >= 3 && ply > 0 && board.hasNonPawnMaterial(board.getSideToMove())) {
+        if (Evaluation::evaluate(board) >= beta) {
+            board.makeNullMove();
+            // Search with a reduced window and reduced depth (R=2 or 3)
+            int score = -alphaBeta(board, -beta, -beta + 1, depth - 1 - 2, ply + 1);
+            board.unMakeNullMove();
+
+            if (score >= beta) {
+                return beta; // Prune this branch!
+            }
+        }
+    }
+
     Board::MoveList moves = board.getLegalMoves(board.generateMoves());
 
     if (moves.count == 0)
@@ -302,14 +357,32 @@ int Search::alphaBeta(Board &board, int alpha, int beta, int depth, int ply)
         return inCheck ? (-INF + ply) : 0;
     }
 
-    sortMoves(board, moves, ply, ttMove); // Use TT move for sorting
+    //sortMoves(board, moves, ply, ttMove); // Use TT move for sorting
 
     int originalAlpha = alpha;
     Move localBestMove = 0;
 
     for (int i = 0; i < moves.count; i++)
     {
-        board.makeMove(moves.moves[i]);
+    // --- NEW: SELECTION SORT LOGIC ---
+        int bestIdx = i;
+        int bestScore = -1e9;
+
+        // Find the move with the highest score from the remaining moves
+        for (int j = i; j < moves.count; j++) {
+            int s = scoreMove(board, moves.moves[j], ply, ttMove);
+            if (s > bestScore) {
+                bestScore = s;
+                bestIdx = j;
+            }
+        }
+        // Swap the best move to the current position
+        std::swap(moves.moves[i], moves.moves[bestIdx]);
+        
+        Move m = moves.moves[i];
+        // --- END SELECTION SORT ---
+
+        board.makeMove(m);
 
         // If this move gives check, extend slightly near the leaf.
         // Only compute this when depth is low to keep it cheap.
@@ -319,7 +392,7 @@ int Search::alphaBeta(Board &board, int alpha, int beta, int depth, int ply)
             givesCheck = isInCheck(board);
         }
 
-        int flag = board.getFlag(moves.moves[i]);
+        int flag = board.getFlag(m);
         bool isCapture = (flag == CAPTURE || flag == EN_PASSANT || flag == PROMOTION_CAPTURE);
         bool isPromotion = (flag == PROMOTION || flag == PROMOTION_CAPTURE);
 
@@ -347,24 +420,24 @@ int Search::alphaBeta(Board &board, int alpha, int beta, int depth, int ply)
             }
         }
         
-        board.unMakeMove(moves.moves[i]);
+        board.unMakeMove(m);
 
         if (stop.load(std::memory_order_relaxed)) return 0;
 
         if (score >= beta) {
             if (!isCapture) {
-                if (moves.moves[i] != killerMoves[ply][0]) {
+                if (m != killerMoves[ply][0]) {
                     killerMoves[ply][1] = killerMoves[ply][0]; // Siirretään vanha kakkoseksi
-                    killerMoves[ply][0] = moves.moves[i];      // Uusi ykköseksi
+                    killerMoves[ply][0] = m;      // Uusi ykköseksi
                 }
             }
             int scoreToStore = toTTScore(beta, ply);
-            tt.store(board.getHash(), scoreToStore, depth, TranspositionTable::BETA, moves.moves[i]);
+            tt.store(board.getHash(), scoreToStore, depth, TranspositionTable::BETA, m);
             return beta; 
         }
         if (score > alpha) {
             alpha = score;
-            localBestMove = moves.moves[i];
+            localBestMove = m;
         }
     }
     
@@ -474,3 +547,15 @@ void Search::clearKillers() {
         killerMoves[i][0] = killerMoves[i][1] = 0;
     }
 }
+/*
+void Search::initLMRTable() {
+    for (int d = 0; d < 64; d++) {
+        for (int m = 0; m < 64; m++) {
+            if (d == 0 || m == 0) lmrTable[d][m] = 0;
+            else {
+                // Common logarithmic reduction formula
+                lmrTable[d][m] = static_cast<int>(0.75 + log(d) * log(m) / 2.25);
+            }
+        }
+    }
+} */
