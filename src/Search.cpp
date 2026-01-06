@@ -19,7 +19,6 @@
 
 static constexpr int INF = 1000000000;
 static constexpr int MATE_THRESHOLD = 900000000;
-//int Search::lmrTable[Search::MAX_DEPTH][Search::MAX_DEPTH];
 
 static inline int toTTScore(int score, int ply)
 {
@@ -91,44 +90,7 @@ void Search::sortMoves(Board &board, Board::MoveList &moves, int ply, Move ttMov
         moves.moves[i] = scored[i].move;
     }
 }
-/*
-int Search::scoreMove(Board &board, Move move, int ply)
-{
-    int score = 0;
-    int flag = board.getFlag(move);
 
-    static constexpr int pieceValue[12] = {
-        100, 300, 300, 500, 900, 10000,
-        100, 300, 300, 500, 900, 10000
-    };
-    
-    if (flag == CAPTURE || flag == EN_PASSANT || flag == PROMOTION_CAPTURE) {
-        int target = board.getTarget(move);
-        int source = board.getSource(move);
-
-        int victimVal = 100;
-        if (flag != EN_PASSANT) {
-            int victimPiece = board.Mailbox[target];
-            victimVal = (victimPiece >= 0) ? pieceValue[victimPiece] : 0;
-        }
-
-        int attackerPiece = board.Mailbox[source];
-        int attackerVal = (attackerPiece >= 0) ? pieceValue[attackerPiece] : 0;
-
-        // MVV-LVA: prioritize high-value victims, prefer low-value attackers
-        score = victimVal * 100 - attackerVal;
-    }
-
-    if (move == killerMoves[ply][0]) score += 900;
-    if (move == killerMoves[ply][1]) score += 800;
-
-    if (flag == PROMOTION || flag == PROMOTION_CAPTURE) {
-        score += 20000;
-    }
-    
-    return score;
-}
-    */
 int Search::scoreMove(Board &board, Move move, int ply, Move ttMove)
 {
     if (move == ttMove) return 2000000000; // Absolute priority
@@ -547,15 +509,3 @@ void Search::clearKillers() {
         killerMoves[i][0] = killerMoves[i][1] = 0;
     }
 }
-/*
-void Search::initLMRTable() {
-    for (int d = 0; d < 64; d++) {
-        for (int m = 0; m < 64; m++) {
-            if (d == 0 || m == 0) lmrTable[d][m] = 0;
-            else {
-                // Common logarithmic reduction formula
-                lmrTable[d][m] = static_cast<int>(0.75 + log(d) * log(m) / 2.25);
-            }
-        }
-    }
-} */
