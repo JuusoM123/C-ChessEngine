@@ -20,6 +20,7 @@
 static constexpr int INF = 1000000000;
 static constexpr int MATE_THRESHOLD = 900000000;
 int historyTable[2][64][64];
+static constexpr int HISTORY_MAX = 16384; 
 
 static inline int toTTScore(int score, int ply)
 {
@@ -127,7 +128,8 @@ int Search::scoreMove(Board &board, Move move, int ply, Move ttMove)
     if (score == 0) {
         int side = board.getSideToMove();
         // Use history heuristic for all other quiet moves
-        score = historyTable[side][source][target];
+        int hscore = historyTable[side][source][target];
+        score = hscore + HISTORY_MAX;
     }
     return score;
 }
@@ -235,8 +237,8 @@ Move Search::search(Board &board, int maxDepth, int timeLimitMs)
 
         bestMove = currentBestMove;
         prevScore = bestScore;
-        // Don't store root position in TT - it can cause issues with iterative deepening
-        // tt.store(board.getHash(), bestScore, depth, TranspositionTable::EXACT, bestMove);
+        
+        tt.store(board.getHash(), bestScore, depth, TranspositionTable::EXACT, bestMove);
         
         auto now = std::chrono::high_resolution_clock::now();
         auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(now - startTime).count();
@@ -326,27 +328,23 @@ int Search::alphaBeta(Board &board, int alpha, int beta, int depth, int ply)
 
     int originalAlpha = alpha;
     Move localBestMove = 0;
-
+    int moveScores[256];
+    for (int i = 0; i < moves.count; i++) {
+        moveScores[i] = scoreMove(board, moves.moves[i], ply, ttMove);
+    }
     for (int i = 0; i < moves.count; i++)
     {
-    // --- NEW: SELECTION SORT LOGIC ---
-        int bestIdx = i;
-        int bestScore = -1e9;
-
-        // Find the move with the highest score from the remaining moves
-        for (int j = i; j < moves.count; j++) {
-            int s = scoreMove(board, moves.moves[j], ply, ttMove);
-            if (s > bestScore) {
-                bestScore = s;
-                bestIdx = j;
+        // Pick the best remaining move
+        for (int j = i + 1; j < moves.count; j++) {
+            if (moveScores[j] > moveScores[i]) {
+                std::swap(moveScores[i], moveScores[j]);
+                std::swap(moves.moves[i], moves.moves[j]);
             }
         }
-        // Swap the best move to the current position
-        std::swap(moves.moves[i], moves.moves[bestIdx]);
         
         Move m = moves.moves[i];
         // --- END SELECTION SORT ---
-
+        int side = board.getSideToMove();
         board.makeMove(m);
 
         // If this move gives check, extend slightly near the leaf.
@@ -380,13 +378,13 @@ int Search::alphaBeta(Board &board, int alpha, int beta, int depth, int ply)
            int reduction = (int)(0.5 + log(depth) * log(i) / 2.0);
            
            // 2. Adjust based on History Heuristic
-           int histScore = historyTable[board.getSideToMove()][board.getSource(m)][board.getTarget(m)];
+           int histScore = historyTable[side][board.getSource(m)][board.getTarget(m)];
            
            // If move has good history, reduce it LESS
-           if (histScore > 10000) reduction -= 1;
+           if (histScore > 0) reduction += -1;
            
            // If move has very bad history, reduce it MORE
-           if (histScore < -5000)  reduction +=  
+           if (histScore < 0)  reduction += 1;
            // 3. Apply the reduction
            reducedDepth = std::max(0, newDepth - reduction);
            
@@ -423,13 +421,11 @@ int Search::alphaBeta(Board &board, int alpha, int beta, int depth, int ply)
                 int from = board.getSource(m);
                 int to = board.getTarget(m);
                 
-                historyTable[side][from][to] += depth * depth;
-
-                // Optional: History Gravity (prevents overflow)
-                if (historyTable[board.getSideToMove()][from][to] > 2000000) { 
-                    // If values get too high, scale everything down
-                    for (int s=0; s<2; s++) for (int i=0; i<64; i++) for (int j=0; j<64; j++)
-                        historyTable[s][i][j] /= 2;
+                updateHistory(side, from, to, depth, 1);
+                // 2. Malus for all quiet moves searched before this one
+                for (int j = 0; j < i; j++) {
+                    Move prevMove = moves.moves[j];
+                    updateHistory(side, board.getSource(prevMove), board.getTarget(prevMove), depth, -1);
                 }
             }
             int scoreToStore = toTTScore(beta, ply);
@@ -554,4 +550,14 @@ void Search::clearHistory() {
         for (int i = 0; i < 64; i++)
             for (int j = 0; j < 64; j++)
                 historyTable[s][i][j] = 0;
+}
+
+void Search::updateHistory(int side, int from, int to, int depth, int bonus) {
+    // bonus is positive for a 'good' move, negative for a 'bad' move
+    int delta = bonus * (depth * depth); 
+    int& current = historyTable[side][from][to];
+    
+    // This is essentially: Value += Change - (Value * Gravity)
+    // The compiler turns the / 16384 into >> 14.
+    current += delta - (current * std::abs(delta) / HISTORY_MAX);
 }

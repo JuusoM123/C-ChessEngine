@@ -16,6 +16,7 @@ public:
     void clearKillers();
     int historyTable[2][64][64];
     void clearHistory();
+    void updateHistory(int side, int from, int to, int depth, int bonus);
 private:
     TranspositionTable& tt;
     unsigned long long localNodes;
