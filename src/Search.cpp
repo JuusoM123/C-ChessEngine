@@ -14,11 +14,12 @@
 #endif
 
 #ifndef ENABLE_QUIET_CHECKS_QSEARCH
-#define ENABLE_QUIET_CHECKS_QSEARCH 0
+#define ENABLE_QUIET_CHECKS_QSEARCH 1
 #endif
 
 static constexpr int INF = 1000000000;
 static constexpr int MATE_THRESHOLD = 900000000;
+int historyTable[2][64][64];
 
 static inline int toTTScore(int score, int ply)
 {
@@ -101,11 +102,9 @@ int Search::scoreMove(Board &board, Move move, int ply, Move ttMove)
         100, 300, 300, 500, 900, 10000,
         100, 300, 300, 500, 900, 10000
     };
-    
+    int target = board.getTarget(move);
+    int source = board.getSource(move);
     if (flag == CAPTURE || flag == EN_PASSANT || flag == PROMOTION_CAPTURE) {
-        int target = board.getTarget(move);
-        int source = board.getSource(move);
-
         int victimVal = 100;
         if (flag != EN_PASSANT) {
             int victimPiece = board.Mailbox[target];
@@ -119,13 +118,17 @@ int Search::scoreMove(Board &board, Move move, int ply, Move ttMove)
         score = victimVal * 100 - attackerVal;
     }
 
-    if (move == killerMoves[ply][0]) score += 900;
-    if (move == killerMoves[ply][1]) score += 800;
+    if (move == killerMoves[ply][0]) return 90000;
+    if (move == killerMoves[ply][1]) return 80000;
 
     if (flag == PROMOTION || flag == PROMOTION_CAPTURE) {
         score += 20000;
     }
-    
+    if (score == 0) {
+        int side = board.getSideToMove();
+        // Use history heuristic for all other quiet moves
+        score = historyTable[side][source][target];
+    }
     return score;
 }
 
@@ -144,6 +147,7 @@ void Search::checkTime() {
 Move Search::search(Board &board, int maxDepth, int timeLimitMs)
 {
     clearKillers();
+    clearHistory();
     Move bestMove = 0;
     localNodes = 0;
     startTime = std::chrono::high_resolution_clock::now();
@@ -273,14 +277,15 @@ int Search::alphaBeta(Board &board, int alpha, int beta, int depth, int ply)
     // 2. TRANSPOSITION TABLE (TT) PROBE
     Move ttMove = 0;
     int ttScore = 0;
-    
+
+    // 3. REPETITION CHECK has to be made before TT probe to avoid draws in winning positions.
+    if (ply > 0 && board.isRepetition()) {
+        return repetitionScore(board);
+    }
+
     // Yritetään hakea asema taulukosta
     if (tt.probe(board.getHash(), depth, alpha, beta, ttScore, ttMove)) {
         return fromTTScore(ttScore, ply);
-    }
-
-    if (ply > 0 && board.isRepetition()) {
-        return repetitionScore(board);
     }
 
     if (depth == 0)
@@ -318,8 +323,6 @@ int Search::alphaBeta(Board &board, int alpha, int beta, int depth, int ply)
         // No legal moves: checkmate if in check, otherwise stalemate
         return inCheck ? (-INF + ply) : 0;
     }
-
-    //sortMoves(board, moves, ply, ttMove); // Use TT move for sorting
 
     int originalAlpha = alpha;
     Move localBestMove = 0;
@@ -365,19 +368,41 @@ int Search::alphaBeta(Board &board, int alpha, int beta, int depth, int ply)
             newDepth += 1;
         }
     #endif
-        int reducedDepth = newDepth;
-        // Late Move Reduction (very conservative)
-        if (!inCheck && depth >= 3 && i >= 3 && !isCapture && !isPromotion) {
-            reducedDepth = newDepth - 1;
+        //int reducedDepth = newDepth;
+        //// Late Move Reduction (very conservative)
+        //if (!inCheck && depth >= 3 && i >= 3 && !isCapture && !isPromotion) {
+        //    reducedDepth = newDepth - 1;
+        //}
+       int reducedDepth = newDepth;
+       if (depth >= 3 && i >= 1 && !isCapture && !isPromotion && !inCheck) {
+           // 1. Base reduction: move index and depth
+           // Higher depth and higher index = more reduction
+           int reduction = (int)(0.5 + log(depth) * log(i) / 2.0);
+           
+           // 2. Adjust based on History Heuristic
+           int histScore = historyTable[board.getSideToMove()][board.getSource(m)][board.getTarget(m)];
+           
+           // If move has good history, reduce it LESS
+           if (histScore > 10000) reduction -= 1;
+           
+           // If move has very bad history, reduce it MORE
+           if (histScore < -5000)  reduction +=  
+           // 3. Apply the reduction
+           reducedDepth = std::max(0, newDepth - reduction);
+           
+           // Ensure we don't reduce into a negative depth
+           if (reducedDepth < 0) reducedDepth = 0;
         }
 
         int score;
         if (i == 0) {
+            // 1. Full search for the first move (the PV move)
             score = -alphaBeta(board, -beta, -alpha, newDepth, ply + 1);
         } else {
-            // PVS: search with a null window first
+            // 2. Null window search for all subsequent moves
             score = -alphaBeta(board, -alpha - 1, -alpha, reducedDepth, ply + 1);
             if (score > alpha) {
+                // 3. Re-search if the null window search "failed high"
                 score = -alphaBeta(board, -beta, -alpha, newDepth, ply + 1);
             }
         }
@@ -391,6 +416,20 @@ int Search::alphaBeta(Board &board, int alpha, int beta, int depth, int ply)
                 if (m != killerMoves[ply][0]) {
                     killerMoves[ply][1] = killerMoves[ply][0]; // Siirretään vanha kakkoseksi
                     killerMoves[ply][0] = m;      // Uusi ykköseksi
+                }
+                // Update History Heuristic
+                // Reward is depth squared: deeper searches provide more reliable "good" moves
+                int side = board.getSideToMove();
+                int from = board.getSource(m);
+                int to = board.getTarget(m);
+                
+                historyTable[side][from][to] += depth * depth;
+
+                // Optional: History Gravity (prevents overflow)
+                if (historyTable[board.getSideToMove()][from][to] > 2000000) { 
+                    // If values get too high, scale everything down
+                    for (int s=0; s<2; s++) for (int i=0; i<64; i++) for (int j=0; j<64; j++)
+                        historyTable[s][i][j] /= 2;
                 }
             }
             int scoreToStore = toTTScore(beta, ply);
@@ -508,4 +547,11 @@ void Search::clearKillers() {
     for (int i = 0; i < MAX_DEPTH; i++) {
         killerMoves[i][0] = killerMoves[i][1] = 0;
     }
+}
+
+void Search::clearHistory() {
+    for (int s = 0; s < 2; s++)
+        for (int i = 0; i < 64; i++)
+            for (int j = 0; j < 64; j++)
+                historyTable[s][i][j] = 0;
 }

@@ -14,6 +14,8 @@ public:
     static const int MAX_DEPTH = 64;
     Move killerMoves[MAX_DEPTH][2];
     void clearKillers();
+    int historyTable[2][64][64];
+    void clearHistory();
 private:
     TranspositionTable& tt;
     unsigned long long localNodes;
