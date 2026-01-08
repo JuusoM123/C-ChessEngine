@@ -27,7 +27,7 @@ private:
     bool silent;
 
     void checkTime();
-    int alphaBeta(Board &board, int alpha, int beta, int depth, int ply);
+    int alphaBeta(Board &board, int alpha, int beta, int depth, int ply, bool isPvNode = true);
     int quiescence(Board &board, int alpha, int beta, int ply);
     void sortMoves(Board &board, Board::MoveList &moves, int ply, Move ttMove = 0);
     int scoreMove(Board &board, Move move, int ply, Move ttMove = 0);
