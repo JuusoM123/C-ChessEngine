@@ -14,7 +14,7 @@
 #endif
 
 #ifndef ENABLE_QUIET_CHECKS_QSEARCH
-#define ENABLE_QUIET_CHECKS_QSEARCH 1
+#define ENABLE_QUIET_CHECKS_QSEARCH 0 // Disabled by default due to performance impact
 #endif
 
 static constexpr int INF = 1000000000;
@@ -22,7 +22,7 @@ static constexpr int MATE_THRESHOLD = 900000000;
 int historyTable[2][64][64];
 static constexpr int HISTORY_MAX = 16384; 
 
-// LMR Table: indexed by [depth][moveIndex]
+// LMR Table: indexed by [depth][moveIndex] NOT USED !!!!!
 static constexpr int lmrTable[64][64] = {
     {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
     {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
