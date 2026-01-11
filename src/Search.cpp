@@ -115,17 +115,14 @@ static inline bool isInCheck(Board& board)
 
 static int repetitionScore(Board &board)
 {
-    // Return score from the side-to-move perspective.
-    // If we're clearly better, a draw by repetition should be slightly bad.
-    // If we're clearly worse, a draw by repetition should be slightly good.
-    // This reduces "eager to draw in winning positions" without changing draw rules.
-    constexpr int CONTEMPT_CP = 20; // 0.20 pawn
-
     int s = Evaluation::evaluate(board);
     if (board.getSideToMove() == BLACK) s = -s;
 
-    if (s > CONTEMPT_CP) return -CONTEMPT_CP;
-    if (s < -CONTEMPT_CP) return CONTEMPT_CP;
+    int base = 40;
+    int scaled = std::min(120, std::max(base, std::abs(s) / 6));
+
+    if (s > base) return -scaled;
+    if (s < -base) return scaled;
     return 0;
 }
 
@@ -190,6 +187,25 @@ int Search::scoreMove(Board &board, Move move, int ply, Move ttMove)
         int hscore = historyTable[side][source][target];
         score = hscore + HISTORY_MAX;
     }
+
+#if ENABLE_ROOT_REPETITION_AVOID
+    // Root-only repetition demotion: avoid cycling when clearly winning.
+    if (ply == 0) {
+        board.makeMove(move);
+        bool repeats = board.isRepetition();
+        if (repeats) {
+            int s = Evaluation::evaluate(board);
+            if (board.getSideToMove() == BLACK) s = -s; // from opponent's perspective
+            int sRoot = -s; // convert to root mover perspective
+            constexpr int ROOT_WIN_THRESH_CP = 120;   // only demote if clearly winning
+            constexpr int ROOT_REP_DEMOTE_SCORE = 3000; // ordering units, noticeable for quiets
+            if (sRoot > ROOT_WIN_THRESH_CP) {
+                score -= ROOT_REP_DEMOTE_SCORE;
+            }
+        }
+        board.unMakeMove(move);
+    }
+#endif
     return score;
 }
 

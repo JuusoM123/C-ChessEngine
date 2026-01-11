@@ -246,8 +246,9 @@ void UI::run() {
             }
 
             // Safety: avoid an unlimited search if neither depth nor time controls were provided.
+            // Default to 50ms
             if (!hasDepthParam && timeAllocated <= 0) {
-                timeAllocated = 50;
+                timeAllocated = 50; // milliseconds
             }
 
             Move bestMove = 0;
